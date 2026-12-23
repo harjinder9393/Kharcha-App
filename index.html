@@ -187,10 +187,11 @@
       </div>
     </div>
 
-    <form id="expenseForm">
+    <div class="money-box"><div class="label">Monthly Budget</div><div class="row"><input id="budget" type="number" min="1" step="0.01" placeholder="Monthly limit ₹"><button type="button" id="saveBudget">Save Limit</button></div><div id="budgetStatus" role="status"></div><progress id="budgetProgress" max="100" value="0" style="width:100%"></progress><div id="sourceTotals" class="note"></div></div>
+    <form id="expenseForm"><select id="source"><option value="other">Other / Cash</option><option value="credit">Axis Credit Card</option><option value="savings">PNB Savings</option></select>
       <input id="title" placeholder="ਖਰਚਾ ਕਿਸ ਚੀਜ਼ ਤੇ? ਜਿਵੇਂ Petrol (optional)" />
       <div class="row">
-        <input id="amount" type="number" min="1" step="1" placeholder="ਰਕਮ ₹" required />
+        <input id="amount" type="number" min="0.01" step="0.01" placeholder="ਰਕਮ ₹" required />
         <input id="date" type="date" required />
       </div>
       <div class="row">
@@ -262,6 +263,14 @@
 
     let expenses = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(OLD_STORAGE_KEY) || "[]");
     let startingMoney = Number(localStorage.getItem(MONEY_KEY) || 0);
+    let budget = Number(localStorage.getItem("kharcha_monthly_budget") || 7000);
+    const budgetEl = document.getElementById("budget");
+    budgetEl.value = budget;
+    document.getElementById("saveBudget").onclick = () => {
+      const n = Number(budgetEl.value);
+      if (!Number.isFinite(n) || n <= 0) return alert("Enter a valid monthly limit");
+      budget = n; save(); render();
+    };
 
     const form = document.getElementById("expenseForm");
     const titleEl = document.getElementById("title");
@@ -284,6 +293,7 @@
     function save() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
       localStorage.setItem(MONEY_KEY, String(startingMoney));
+      localStorage.setItem("kharcha_monthly_budget", String(budget));
     }
 
     function money(num) {
@@ -314,6 +324,14 @@
         })
         .reduce((sum, e) => sum + Number(e.amount), 0);
 
+      const current = expenses.filter(e => String(e.date).slice(0,7) === year + "-" + String(month+1).padStart(2,"0"));
+      const sourceTotal = key => current.filter(e => (e.source || "other") === key).reduce((a,e)=>a+Number(e.amount),0);
+      const pct = monthTotal / budget * 100;
+      const status = document.getElementById("budgetStatus");
+      status.textContent = money(monthTotal) + " / " + money(budget) + " • " + (pct >= 100 ? "Limit reached" : pct >= 80 ? "Warning: 80% used" : money(budget-monthTotal) + " remaining");
+      status.style.color = pct >= 100 ? "#fca5a5" : pct >= 80 ? "#fcd34d" : "#86efac";
+      document.getElementById("budgetProgress").value = Math.min(100,pct);
+      document.getElementById("sourceTotals").textContent = "Axis: " + money(sourceTotal("credit")) + " | PNB: " + money(sourceTotal("savings")) + " | Other: " + money(sourceTotal("other"));
       startingAmountEl.textContent = money(startingMoney);
       remainingAmountEl.textContent = money(remaining);
       totalAmountEl.textContent = money(total);
@@ -329,14 +347,15 @@
         <div class="item">
           <div>
             <div class="title">${escapeHtml(e.title)}</div>
-            <div class="meta">${escapeHtml(e.category)} • ${formatDate(e.date)}</div>
+            <div class="meta">${escapeHtml(e.category)} • ${formatDate(e.date)} • ${e.source === "credit" ? "Axis" : e.source === "savings" ? "PNB" : "Other"}</div>
           </div>
           <div>
             <div class="price">${money(e.amount)}</div>
-            <button class="delete" onclick="deleteExpense('${e.id}')">Delete</button>
+            <button class="delete" data-expense-id="${escapeHtml(e.id)}">Delete</button>
           </div>
         </div>
       `).join("");
+      listEl.querySelectorAll("[data-expense-id]").forEach(b => b.onclick = () => deleteExpense(b.dataset.expenseId));
     }
 
     function formatDate(dateStr) {
@@ -371,7 +390,8 @@
         title: titleEl.value.trim() || "ਖਰਚਾ",
         amount: Number(amountEl.value),
         date: dateEl.value,
-        category: categoryEl.value
+        category: categoryEl.value,
+        source: document.getElementById("source").value
       });
       save();
       form.reset();
@@ -393,7 +413,7 @@
     });
 
     document.getElementById("exportBtn").addEventListener("click", () => {
-      const backup = { startingMoney, expenses };
+      const backup = { startingMoney, expenses, budget };
       const data = JSON.stringify(backup, null, 2);
       const blob = new Blob([data], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -436,10 +456,13 @@
             title: e.title || "ਖਰਚਾ",
             amount: Number(e.amount || 0),
             date: e.date || new Date().toISOString().slice(0, 10),
-            category: e.category || "ਹੋਰ"
+            category: e.category || "ਹੋਰ",
+            source: ["credit","savings"].includes(e.source) ? e.source : "other"
           }));
 
           startingMoney = importedStartingMoney;
+          if (Number.isFinite(Number(backup.budget)) && Number(backup.budget)>0) budget = Number(backup.budget);
+          budgetEl.value = budget;
           startingMoneyEl.value = startingMoney || "";
 
           save();
