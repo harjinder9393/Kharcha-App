@@ -203,7 +203,7 @@
 
     <div class="money-box"><div class="label">Monthly Budget</div><div class="row"><input id="budget" type="number" min="1" step="0.01" placeholder="Monthly limit ₹"><button type="button" id="saveBudget">Save Limit</button></div><div id="budgetStatus" role="status"></div><progress id="budgetProgress" max="100" value="0" style="width:100%"></progress><div id="sourceTotals" class="note"></div></div>
     <div class="money-box" id="gpayImport">
-      <h2 style="margin:0;font-size:19px">GPay Screenshot Import <small class="version">v5</small></h2>
+      <h2 style="margin:0;font-size:19px">GPay Screenshot Import <small class="version">v6</small></h2>
       <div class="note">Axis + PNB = combined kharcha. Select screenshots; text is read in your browser. Check payments before saving.</div>
       <input id="shotFiles" type="file" accept="image/*" multiple aria-label="Select GPay screenshots">
       <button type="button" id="scanShots">Read Screenshots</button>
@@ -544,16 +544,17 @@
       }
       function readAmount(s) {
         // An explicit symbol is authoritative; a leading OCR 2/3 without one is only a suggestion.
-        const pattern = /^(.*?)(?:\s+|(?=[+₹]))([+−-]?\s*(?:(?:₹|Rs\.?|INR|\$)\s*)?[0-9][0-9,]*(?:\.\d{1,2})?)$/i;
+        const pattern = /^(.*?)(?:\s+|(?=[+₹=¥€£]))([+−-]?\s*(?:(?:₹|Rs\.?|INR|[=$¥€£?~])\s*)?[0-9][0-9,]*(?:\.\d{1,2})?)$/i;
         let m=s.match(pattern);
-        if(!m && /^[+−-]?\s*(?:₹|Rs\.?|INR|\$)?\s*\d[\d,]*(?:\.\d{1,2})?$/i.test(s)) m=["","",s];
+        if(!m && /^[+−-]?\s*(?:₹|Rs\.?|INR|[=$¥€£?~])?\s*\d[\d,]*(?:\.\d{1,2})?$/i.test(s)) m=["","",s];
         if(!m) return null;
         const token=m[2].trim(), compact=token.replace(/\s/g,"");
         const incoming=compact.startsWith("+");
         const explicit=/^[+−-]?(?:₹|Rs\.?|INR)/i.test(compact);
-        let digits=compact.replace(/^[+−-]/,"").replace(/^(?:₹|Rs\.?|INR|\$)/i,"");
+        const hasSymbol=/^[+−-]?(?:₹|Rs\.?|INR|[=$¥€£?~])/i.test(compact);
+        let digits=compact.replace(/^[+−-]/,"").replace(/^(?:₹|Rs\.?|INR|[=$¥€£?~])/i,"");
         let uncertain=!explicit, corrected=false;
-        if(!explicit && /^[23]\d/.test(digits)) {
+        if(!hasSymbol && /^[23]\d/.test(digits) && Number(digits.slice(1).replace(/,/g,""))>0) {
           digits=digits.slice(1); corrected=true;
           // A misread ₹ followed by an amount with comma grouping.
           digits=digits.replace(/^,/,"");
@@ -641,7 +642,7 @@
       const date=field("date",guess.date,"Date","Payment date");
       const ref=field("text","","Transaction ID (optional)");
       row.append(name);const pair=elem("div","review-pair");pair.append(amount,date);row.append(pair);
-      if(guess.uncertain)row.append(elem("div","note",guess.corrected?"Check ₹ amount: OCR read "+guess.token+"; suggested "+money(guess.amount)+".":"Check amount: no clear ₹ symbol was detected."));
+      if(guess.uncertain)row.append(elem("div","note","Check ₹ amount: OCR read "+guess.token+"; suggested "+money(guess.amount)+"."));
       if(!guess.date&&guess.title)row.append(elem("div","note","Date cut off — enter the actual date before selecting."));
       const more=elem("details");more.append(elem("summary",null,"Optional transaction ID"),ref);row.append(more);
       const duplicate=elem("div","duplicate-note");duplicate.hidden=true;row.append(duplicate);
