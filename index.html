@@ -142,6 +142,20 @@
       font-size: 13px;
       line-height: 1.4;
     }
+    .version { color:#94a3b8;font-size:12px;font-weight:500; }
+    .review-shot,.review-row { min-width:0;display:grid;gap:9px; }
+    .review-shot { padding:12px;border:1px solid #334155;border-radius:15px;margin-top:12px; }
+    .review-row { padding:10px;background:#0f172a;border:1px solid #334155;border-radius:12px;margin:8px 0; }
+    .review-heading { display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.5; }
+    .review-heading input { width:19px;height:19px;flex-shrink:0;margin:2px 0;accent-color:#22c55e; }
+    .review-pair { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:7px; }
+    .review-pair input { min-width:0; padding:10px 7px; }
+    .duplicate-note { color:#fde68a;font-size:13px; }
+    .shot-image img { max-width:100%;height:auto;display:block;margin-top:8px;border-radius:9px; }
+    details summary { color:#cbd5e1;font-size:14px;cursor:pointer; }
+    pre { font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere; }
+    #shotActions:not([hidden]) { display:grid;gap:10px;background:#17243b;padding:12px;border-radius:12px; }
+    button:disabled { opacity:.45;cursor:not-allowed; }
     @media (max-width: 560px) {
       .cards, .row, .filters, .actions { grid-template-columns: 1fr; }
       h1 { font-size: 26px; }
@@ -188,7 +202,20 @@
     </div>
 
     <div class="money-box"><div class="label">Monthly Budget</div><div class="row"><input id="budget" type="number" min="1" step="0.01" placeholder="Monthly limit ₹"><button type="button" id="saveBudget">Save Limit</button></div><div id="budgetStatus" role="status"></div><progress id="budgetProgress" max="100" value="0" style="width:100%"></progress><div id="sourceTotals" class="note"></div></div>
-    <div class="money-box"><h2 style="margin:0;font-size:19px">GPay Screenshot Import</h2><div class="note">Select screenshots. OCR runs in your browser; first use downloads the recognition engine. Review every payment before saving.</div><input id="shotFiles" type="file" accept="image/*" multiple><button type="button" id="scanShots">Read Screenshots</button><div id="shotStatus" role="status" class="note"></div><div id="shotReview"></div></div><form id="expenseForm"><select id="source"><option value="other">Other / Cash</option><option value="credit">Axis Credit Card</option><option value="savings">PNB Savings</option></select>
+    <div class="money-box" id="gpayImport">
+      <h2 style="margin:0;font-size:19px">GPay Screenshot Import <small class="version">v5</small></h2>
+      <div class="note">Axis + PNB = combined kharcha. Select screenshots; text is read in your browser. Check payments before saving.</div>
+      <input id="shotFiles" type="file" accept="image/*" multiple aria-label="Select GPay screenshots">
+      <button type="button" id="scanShots">Read Screenshots</button>
+      <div id="shotStatus" role="status" class="note"></div>
+      <div id="shotReview"></div>
+      <div id="shotActions" hidden>
+        <div id="shotCount" role="status"></div>
+        <label class="review-heading"><input type="checkbox" id="shotConfirmed"> I checked the selected names, amounts and dates. These are successful expenses.</label>
+        <button type="button" id="saveShots" disabled>Save Selected Payments</button>
+      </div>
+    </div>
+    <form id="expenseForm"><input type="hidden" id="source" value="other">
       <input id="title" placeholder="ਖਰਚਾ ਕਿਸ ਚੀਜ਼ ਤੇ? ਜਿਵੇਂ Petrol (optional)" />
       <div class="row">
         <input id="amount" type="number" min="0.01" step="0.01" placeholder="ਰਕਮ ₹" required />
@@ -235,7 +262,7 @@
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js");
+        navigator.serviceWorker.register("./service-worker.js", {updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
       });
     }
 
@@ -287,8 +314,12 @@
     const filterCategoryEl = document.getElementById("filterCategory");
     const searchEl = document.getElementById("search");
 
-    dateEl.valueAsDate = new Date();
+    dateEl.value = localToday();
     startingMoneyEl.value = startingMoney || "";
+
+    function localToday() {
+      const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    }
 
     function save() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
@@ -318,10 +349,7 @@
       const month = now.getMonth();
       const year = now.getFullYear();
       const monthTotal = expenses
-        .filter(e => {
-          const d = new Date(e.date);
-          return d.getMonth() === month && d.getFullYear() === year;
-        })
+        .filter(e => String(e.date).slice(0,7) === year+"-"+String(month+1).padStart(2,"0"))
         .reduce((sum, e) => sum + Number(e.amount), 0);
 
       const current = expenses.filter(e => String(e.date).slice(0,7) === year + "-" + String(month+1).padStart(2,"0"));
@@ -331,7 +359,7 @@
       status.textContent = money(monthTotal) + " / " + money(budget) + " • " + (pct >= 100 ? "Limit reached" : pct >= 80 ? "Warning: 80% used" : money(budget-monthTotal) + " remaining");
       status.style.color = pct >= 100 ? "#fca5a5" : pct >= 80 ? "#fcd34d" : "#86efac";
       document.getElementById("budgetProgress").value = Math.min(100,pct);
-      document.getElementById("sourceTotals").textContent = "Axis: " + money(sourceTotal("credit")) + " | PNB: " + money(sourceTotal("savings")) + " | Other: " + money(sourceTotal("other"));
+      document.getElementById("sourceTotals").textContent = "Combined spending • all payment sources";
       startingAmountEl.textContent = money(startingMoney);
       remainingAmountEl.textContent = money(remaining);
       totalAmountEl.textContent = money(total);
@@ -349,7 +377,7 @@
         <div class="item">
           <div>
             <div class="title">${escapeHtml(e.title)}</div>
-            <div class="meta">${escapeHtml(e.category)} • ${formatDate(e.date)} • ${e.source === "credit" ? "Axis" : e.source === "savings" ? "PNB" : "Other"}</div>
+            <div class="meta">${escapeHtml(e.category)} • ${formatDate(e.date)} • ${e.source === "credit" ? "Axis" : e.source === "savings" ? "PNB" : "Combined"}</div>
           </div>
           <div>
             <div class="price">${money(e.amount)}</div>
@@ -397,7 +425,7 @@
       });
       save();
       form.reset();
-      dateEl.valueAsDate = new Date();
+      dateEl.value = localToday();
       startingMoneyEl.value = startingMoney || "";
       render();
     });
@@ -484,75 +512,201 @@
     const shotStatus = document.getElementById("shotStatus");
     const shotReview = document.getElementById("shotReview");
     const scanBtn = document.getElementById("scanShots");
-    let ocrWorker;
-    function field(type,value,placeholder) {
-      const el=document.createElement("input"); el.type=type; el.value=value; el.placeholder=placeholder; return el;
+    const saveShots = document.getElementById("saveShots");
+    const shotConfirmed = document.getElementById("shotConfirmed");
+    const shotActions = document.getElementById("shotActions");
+    const shotCount = document.getElementById("shotCount");
+    let ocrWorker, reviewRows = [], previewUrls = [];
+
+    // Parse the history-list layout, not the monthly summary or individual bill details.
+    const monthNames = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+    const notExpense = /\b(?:self[ -]?transfer|transfer to self|google pay rewards?|cashback|refund(?:ed)?|received|money received|credit card (?:bill|payment)|card bill payment|failed|declined|cancelled|canceled|pending|processing|unsuccessful)\b/i;
+    const headerLine = /(?:search transactions|payment method|^status\b|^date\b|^transaction history\b)/i;
+    const normalizePayee = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
+    const cents = n => Math.round(Number(n)*100);
+    function dateKey(y,m,d) {
+      const dt = new Date(y,m-1,d,12);
+      return dt.getFullYear()===y && dt.getMonth()===m-1 && dt.getDate()===d
+        ? y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0") : "";
     }
-    function reviewShot(file,raw) {
-      const box=document.createElement("div"); box.className="money-box";
-      const img=document.createElement("img"); img.style.cssText="max-width:100%;max-height:300px;object-fit:contain";
-      const url=URL.createObjectURL(file); img.src=url; img.onload=()=>URL.revokeObjectURL(url); box.append(img);
-      const details=document.createElement("details"); const summary=document.createElement("summary"); summary.textContent="Recognized text"; details.append(summary);
-      const pre=document.createElement("pre"); pre.style.whiteSpace="pre-wrap"; pre.textContent=raw; details.append(pre); box.append(details);
-      const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-      const months=["january","february","march","april","may","june","july","august","september","october","november","december"];
-      let yr=new Date().getFullYear();
-      const candidates=[];
+    function parseHistory(raw, now = new Date()) {
+      const lines = String(raw||"").split(/\r?\n/).map(s=>s.replace(/[\u200b-\u200f\ufeff]/g,"").replace(/\s+/g," ").trim()).filter(Boolean);
+      let year = now.getFullYear(), explicitYear = false, skipped=0;
+      const rows = [];
+      function readDate(s) {
+        const d = (s||"").match(/^(\d{1,2})\s+([A-Za-z]+)\.?[, ]*(20\d{2})?(?:\s+.*)?$/);
+        if (!d) return "";
+        const month = monthNames.findIndex(x=>x===d[2].toLowerCase()||x.slice(0,3)===d[2].toLowerCase())+1;
+        if (!month) return "";
+        let y = d[3] ? Number(d[3]) : year;
+        if (!d[3]&&!explicitYear && new Date(y,month-1,Number(d[1]),12)>new Date(now.getFullYear(),now.getMonth(),now.getDate(),23,59)) y--;
+        return dateKey(y,month,Number(d[1]));
+      }
+      function readAmount(s) {
+        // An explicit symbol is authoritative; a leading OCR 2/3 without one is only a suggestion.
+        const pattern = /^(.*?)(?:\s+|(?=[+₹]))([+−-]?\s*(?:(?:₹|Rs\.?|INR|\$)\s*)?[0-9][0-9,]*(?:\.\d{1,2})?)$/i;
+        let m=s.match(pattern);
+        if(!m && /^[+−-]?\s*(?:₹|Rs\.?|INR|\$)?\s*\d[\d,]*(?:\.\d{1,2})?$/i.test(s)) m=["","",s];
+        if(!m) return null;
+        const token=m[2].trim(), compact=token.replace(/\s/g,"");
+        const incoming=compact.startsWith("+");
+        const explicit=/^[+−-]?(?:₹|Rs\.?|INR)/i.test(compact);
+        let digits=compact.replace(/^[+−-]/,"").replace(/^(?:₹|Rs\.?|INR|\$)/i,"");
+        let uncertain=!explicit, corrected=false;
+        if(!explicit && /^[23]\d/.test(digits)) {
+          digits=digits.slice(1); corrected=true;
+          // A misread ₹ followed by an amount with comma grouping.
+          digits=digits.replace(/^,/,"");
+        }
+        const amount=Number(digits.replace(/,/g,""));
+        if(!Number.isFinite(amount)||amount<=0||!/^\d[\d,]*(?:\.\d{1,2})?$/.test(digits))return null;
+        return {title:m[1].trim(),amount,token,incoming,uncertain,corrected};
+      }
+      function cleanName(s) {
+        return s.replace(/^(?:(?:\([^)]{1,5}\)|\([^\s]{1,5}\s*\]|[A-Za-z]\d\)|[@&©®]|[A-Za-z]{1,2})\s+)+/,"").trim();
+      }
       for(let i=0;i<lines.length;i++){
         const line=lines[i];
-        if(/^(20\d{2})$/.test(line)){yr=Number(line);continue;}
-        const d=(lines[i+1]||"").match(/^(\d{1,2})\s+([a-z]+)(?:\s+(20\d{2}))?$/i);
-        if(!d||/self transfer|google pay rewards|credit card bill|refund|failed|pending/i.test(line))continue;
-        const m=line.match(/^(.*?)\s+(\+?\s*(?:₹|Rs\.?|INR|[23])\s*[\d,]+(?:\.\d{1,2})?)$/i);
-        if(!m||m[2].trim().startsWith("+"))continue;
-        const month=months.findIndex(x=>x===d[2].toLowerCase()||x.slice(0,3)===d[2].toLowerCase());
-        if(month<0)continue;
-        const guess=m[2].trim().replace(/^(?:₹|Rs\.?|INR|[23])\s*/i,"").replace(/,/g,"");
-        if(!(Number(guess)>0))continue;
-        const title=m[1].replace(/^(?:\([^)]{1,5}\)|\([^\s]{1,4}\s*\]|[@&]|[A-Za-z]{1,2})\s+/,"").trim();
-        candidates.push({title,amount:guess,date:(d[3]||yr)+"-"+String(month+1).padStart(2,"0")+"-"+d[1].padStart(2,"0")});
+        if(/^20\d{2}$/.test(line)){year=Number(line);explicitYear=true;continue;}
+        if(headerLine.test(line)||readDate(line)||monthNames.some(x=>new RegExp("^"+x+"(?:\\s|$)","i").test(line)))continue;
+        let a=readAmount(line), end=i;
+        if(!a && i+1<lines.length && !readDate(lines[i+1])){
+          const next=readAmount(lines[i+1]);
+          if(next&&!next.title){a={...next,title:line};end=i+1;}
+        }
+        if(!a)continue;
+        let name=cleanName(a.title);
+        if(!name)continue;
+        // GPay can place status between the amount and date.
+        const beforeDate=lines[end+1]||"";
+        let date=readDate(beforeDate), status="";
+        if(!date && /^(?:failed|declined|cancelled|canceled|pending|processing|successful|completed|paid|refunded)\b/i.test(beforeDate)){
+          status=beforeDate;date=readDate(lines[end+2]);end++;
+        }
+        if(a.incoming || notExpense.test(name+" "+status)){skipped++;i=end+(date?1:0);continue;}
+        // Allow a partially visible last row but do not guess its missing date.
+        if(!date&&end<lines.length-1) continue;
+        rows.push({title:name,amount:a.amount,date,token:a.token,uncertain:a.uncertain,corrected:a.corrected});
+        i=end+(date?1:0);
       }
-      if(!candidates.length)candidates.push({});
-      const addRow=(guess={})=>{
-        if(typeof guess!=="object")guess={amount:guess};
-        const row=document.createElement("div"); row.className="money-box";
-        const name=field("text",guess.title||"","Payee / merchant"); const amount=field("number",guess.amount||"","Amount ₹"); amount.min="0.01"; amount.step="0.01";
-        const date=field("date",guess.date||"","Date"); const ref=field("text","","UPI transaction ID (optional)");
-        const warning=document.createElement("div");warning.className="note";warning.textContent="Check amount against screenshot: OCR may misread the rupee symbol or digits.";row.append(warning);
-        const source=document.createElement("select"); [["other","Any account / Combined"],["credit","Axis Credit Card"],["savings","PNB Savings"],["other","Other"]].forEach(([v,t])=>source.add(new Option(t,v)));
-        const saveBtn=document.createElement("button"); saveBtn.textContent="Confirm successful expense & save";
-        saveBtn.onclick=()=>{
-          const n=Number(amount.value), title=name.value.trim(), tx=ref.value.trim();
-          if(!title||!date.value||!Number.isFinite(n)||n<=0) return alert("Fill payee, amount and date.");
-          if(tx&&expenses.some(e=>e.transactionId===tx))return alert("Transaction ID already saved.");
-          if(expenses.some(e=>e.date===date.value&&Number(e.amount)===n&&String(e.title).trim().toLowerCase()===title.toLowerCase())&&!confirm("Possible duplicate: same payee, date and amount. Save only if this is a different payment."))return;
-          if(!confirm("Confirm this is a successful outgoing expense, not a refund or credit card bill payment."))return;
-          expenses.push({id:crypto.randomUUID(),title,amount:n,date:date.value,category:"ਹੋਰ",source:source.value || "other",transactionId:tx});save();render();row.remove();
-        };
-        const skip=document.createElement("button");skip.className="secondary";skip.textContent="Skip";skip.onclick=()=>row.remove();
-        row.append(name,amount,date,source,ref,saveBtn,skip);box.append(row);
-      };
-      candidates.forEach(addRow);
-      const more=document.createElement("button");more.className="secondary";more.textContent="+ Add another payment from screenshot";more.onclick=()=>addRow("");box.append(more);
+      return {rows,skipped};
+    }
+    function duplicateKind(candidate, existing) {
+      const tx=String(candidate.transactionId||"").trim().toLowerCase();
+      const otherTx=String(existing.transactionId||"").trim().toLowerCase();
+      if(tx && otherTx) return tx===otherTx ? "id" : "";
+      if(candidate.date && candidate.date===existing.date && cents(candidate.amount)===cents(existing.amount)
+         && normalizePayee(candidate.title) && normalizePayee(candidate.title)===normalizePayee(existing.title))return "possible";
+      return "";
+    }
+    const elem=(tag,cls,txt)=>{
+      const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e;
+    };
+    function field(type,value,placeholder,label) {
+      const el=document.createElement("input");el.type=type;el.value=value??"";el.placeholder=placeholder;el.setAttribute("aria-label",label||placeholder);return el;
+    }
+    function itemValue(item) {
+      return {title:item.name.value.trim(),amount:Number(item.amount.value),date:item.date.value,transactionId:item.ref.value.trim()};
+    }
+    function validItem(v) {
+      return v.title&&Number.isFinite(v.amount)&&v.amount>0&&/^\d{4}-\d{2}-\d{2}$/.test(v.date);
+    }
+    function showCount() {
+      const chosen=reviewRows.filter(r=>r.check.checked);
+      shotCount.textContent=chosen.length+" selected • "+money(chosen.reduce((a,r)=>a+Number(r.amount.value||0),0));
+      saveShots.disabled=!chosen.length||!shotConfirmed.checked;
+    }
+    function refreshDuplicates(initial=false) {
+      const seen=[...expenses];
+      for(const item of reviewRows){
+        const v=itemValue(item);
+        const matches=validItem(v)?seen.map(x=>duplicateKind(v,x)).filter(Boolean):[];
+        const kind=matches.includes("id")?"id":matches.includes("possible")?"possible":"";
+        if(kind&&(!item.kind||initial||kind==="id"))item.check.checked=false;
+        if(!validItem(v))item.check.checked=false;
+        item.check.disabled=kind==="id";
+        item.duplicate.textContent=kind==="id"?"Already saved — same transaction ID":kind==="possible"?"Possible duplicate — skipped. Tick only if it is a separate payment.":"";
+        item.duplicate.hidden=!kind;
+        item.kind=kind;
+        if(validItem(v)&&item.check.checked)seen.push(v);
+      }
+      showCount();
+    }
+    function createReviewRow(container, guess={}) {
+      const row=elem("div","review-row");
+      const check=field("checkbox",undefined,"","Include this expense");check.checked=Boolean(guess.title&&guess.amount&&guess.date);
+      const heading=elem("label","review-heading");heading.append(check,document.createTextNode(" Include this expense"));row.append(heading);
+      const name=field("text",guess.title,"Payee / merchant");
+      const amount=field("number",guess.amount,"Amount ₹");amount.min="0.01";amount.step="0.01";amount.inputMode="decimal";
+      const date=field("date",guess.date,"Date","Payment date");
+      const ref=field("text","","Transaction ID (optional)");
+      row.append(name);const pair=elem("div","review-pair");pair.append(amount,date);row.append(pair);
+      if(guess.uncertain)row.append(elem("div","note",guess.corrected?"Check ₹ amount: OCR read "+guess.token+"; suggested "+money(guess.amount)+".":"Check amount: no clear ₹ symbol was detected."));
+      if(!guess.date&&guess.title)row.append(elem("div","note","Date cut off — enter the actual date before selecting."));
+      const more=elem("details");more.append(elem("summary",null,"Optional transaction ID"),ref);row.append(more);
+      const duplicate=elem("div","duplicate-note");duplicate.hidden=true;row.append(duplicate);
+      const item={row,check,name,amount,date,ref,duplicate,kind:""};
+      reviewRows.push(item);
+      [name,amount,date,ref].forEach(el=>el.addEventListener("input",()=>{shotConfirmed.checked=false;refreshDuplicates();}));
+      check.addEventListener("change",()=>{shotConfirmed.checked=false;refreshDuplicates();});
+      container.append(row);
+      return item;
+    }
+    function reviewShot(file, raw) {
+      const box=elem("div","review-shot");
+      const details=elem("details","shot-image");details.append(elem("summary",null,"View original screenshot"));
+      const img=elem("img");img.alt="Selected GPay screenshot";const url=URL.createObjectURL(file);previewUrls.push(url);img.src=url;details.append(img);box.append(details);
+      const textDetails=elem("details");textDetails.append(elem("summary",null,"Recognized text"));
+      const pre=elem("pre");pre.textContent=raw;textDetails.append(pre);box.append(textDetails);
+      const parsed=parseHistory(raw);
+      box.append(elem("div","note",parsed.rows.length+" payment(s) detected • "+parsed.skipped+" received/reward/transfer/other non-expense row(s) skipped."));
+      const rows=elem("div","review-rows");box.append(rows);
+      if(parsed.rows.length)parsed.rows.forEach(g=>createReviewRow(rows,g));
+      else{box.append(elem("div","note","No complete payment recognized. Add details manually below."));createReviewRow(rows);}
+      const add=elem("button","secondary","+ Add missing payment");add.type="button";add.onclick=()=>{createReviewRow(rows);refreshDuplicates();};box.append(add);
       shotReview.append(box);
     }
+    shotConfirmed.onchange=showCount;
+    saveShots.onclick=()=>{
+      const selected=reviewRows.filter(r=>r.check.checked);
+      if(!selected.length||!shotConfirmed.checked)return;
+      const pending=[];
+      for(const item of selected){
+        const v=itemValue(item);
+        if(!validItem(v))return alert("Check payee, amount and date for each selected payment.");
+        const matches=[...expenses,...pending].map(x=>duplicateKind(v,x)).filter(Boolean);
+        if(matches.includes("id"))return alert("A selected transaction ID is already saved. Uncheck it first.");
+        if(matches.length && !confirm("Possible duplicate: "+v.title+" / "+money(v.amount)+" / "+v.date+". Add only if this is a separate payment."))return;
+        pending.push({...v,id:crypto.randomUUID(),category:"ਹੋਰ",source:"other",importedFrom:"gpay"});
+      }
+      const previous=expenses;
+      expenses=[...expenses,...pending];
+      try{save();}catch(error){expenses=previous;return alert("Could not save. Browser storage may be full. Download a backup and try again.");}
+      render();
+      for(const item of selected)item.row.remove();
+      reviewRows=reviewRows.filter(r=>!selected.includes(r));
+      shotConfirmed.checked=false;refreshDuplicates(true);
+      shotStatus.textContent=pending.length+" payment(s) saved • "+money(pending.reduce((a,r)=>a+r.amount,0))+" added to combined expenses.";
+    };
     scanBtn.onclick=async()=>{
       const files=[...document.getElementById("shotFiles").files];
       if(!files.length)return alert("Select screenshots first.");
-      scanBtn.disabled=true;shotReview.replaceChildren();
+      scanBtn.disabled=true;shotReview.replaceChildren();reviewRows=[];shotActions.hidden=true;shotConfirmed.checked=false;
+      previewUrls.forEach(URL.revokeObjectURL);previewUrls=[];
       try{
         if(!ocrWorker){
-          shotStatus.textContent="Loading OCR engine...";
+          shotStatus.textContent="Loading OCR engine…";
           if(!window.Tesseract)await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";script.onload=resolve;script.onerror=reject;document.head.append(script);});
           ocrWorker=await Tesseract.createWorker("eng");
         }
         for(let i=0;i<files.length;i++){
-          shotStatus.textContent="Reading "+(i+1)+" / "+files.length;
-          try{const result=await ocrWorker.recognize(files[i]);reviewShot(files[i],result.data.text);}catch(e){reviewShot(files[i],"OCR failed. Enter details manually.");}
+          shotStatus.textContent="Reading "+(i+1)+" / "+files.length+"…";
+          try{const result=await ocrWorker.recognize(files[i]);reviewShot(files[i],result.data.text);}
+          catch(e){reviewShot(files[i],"OCR could not read this image.");}
         }
-        shotStatus.textContent="Review detected names, dates and amounts against screenshot. Skip unrelated amounts.";
-      }catch(e){shotStatus.textContent="OCR unavailable. Manual screenshot review is available.";files.forEach(f=>reviewShot(f,""));}
-      finally{scanBtn.disabled=false;}
+        shotStatus.textContent="Check selected payments, amount and date against each screenshot. Duplicates are unchecked.";
+      }catch(e){shotStatus.textContent="OCR unavailable. You can enter payments manually.";files.forEach(f=>reviewShot(f,""));}
+      finally{scanBtn.disabled=false;shotActions.hidden=false;refreshDuplicates(true);}
     };
 
     save();
